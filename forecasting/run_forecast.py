@@ -8,12 +8,12 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import pandas as pd
+
 from retail_forecast.backtest import rolling_backtest, score
 from retail_forecast.features import FEATURES, add_features, weekly_units
 from retail_forecast.generate_data import generate
 from retail_forecast.models import LightGBMModel, MovingAverage, SeasonalNaive
-
-import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 FIG = HERE / "figures"

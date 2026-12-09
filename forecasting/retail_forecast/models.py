@@ -1,6 +1,5 @@
 """Forecasting models behind one interface: fit(train) then predict(test)."""
 import lightgbm as lgb
-
 import pandas as pd
 
 from .features import FEATURES, KEYS

@@ -1,11 +1,11 @@
 import numpy as np
+import pandas as pd
 import pytest
+
 from retail_forecast.backtest import bias, rolling_backtest, score, wape
 from retail_forecast.features import add_features, weekly_units
 from retail_forecast.generate_data import generate
 from retail_forecast.models import LightGBMModel, SeasonalNaive
-
-import pandas as pd
 
 
 @pytest.fixture(scope="module")

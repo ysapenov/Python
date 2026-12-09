@@ -1,6 +1,5 @@
 """Rolling-origin backtest: for each of the last N weeks, train on everything before it and forecast it."""
 import numpy as np
-
 import pandas as pd
 
 

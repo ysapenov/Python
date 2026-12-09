@@ -1,5 +1,7 @@
 import numpy as np
+import pandas as pd
 import pytest
+
 from dqcheck import (
     check_duplicates,
     check_freshness,
@@ -9,8 +11,6 @@ from dqcheck import (
     run_checks,
 )
 from dqcheck.__main__ import main
-
-import pandas as pd
 
 
 @pytest.fixture
