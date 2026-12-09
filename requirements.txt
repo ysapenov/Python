@@ -1,0 +1,6 @@
+pandas>=2.2
+matplotlib>=3.9
+tabulate>=0.9
+playwright>=1.45   # only for research/scraping*.py
+openai>=1.50       # only for the evaluation notebooks
+anthropic>=0.40    # only for the evaluation notebooks
