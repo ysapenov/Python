@@ -1,74 +1,101 @@
-# Python: LLM evaluation research and data tooling
+# Python for data and ML
 
-[![Analysis](https://github.com/ysapenov/Python/actions/workflows/analysis.yml/badge.svg)](https://github.com/ysapenov/Python/actions/workflows/analysis.yml)
+[![CI](https://github.com/ysapenov/Python/actions/workflows/ci.yml/badge.svg)](https://github.com/ysapenov/Python/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-[![arXiv](https://img.shields.io/badge/arXiv-2606.07069-B31B1B?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2606.07069)
+![LightGBM](https://img.shields.io/badge/LightGBM-forecasting-9ACD32)
+![pandas](https://img.shields.io/badge/pandas-data-150458?logo=pandas&logoColor=white)
 
-This repo holds the research code behind **[mmPISA-bench](https://github.com/ysapenov/mmPisa-bench)** ([paper](https://arxiv.org/abs/2606.07069)), a benchmark that tests whether LLMs reason equally well across 43 languages. It covers the full pipeline: scraping official OECD PISA translations, aligning them across languages, running **107,500 model evaluations**, and analyzing the results.
+This repo holds three self-contained Python projects, from ML forecasting to data-quality tooling to LLM research. Each one has tests, and they all run in CI.
 
-## Key results
-
-| Model | Reasoning effort | Accuracy, human translation | Accuracy, machine translation |
-|---|---|---:|---:|
-| GPT-5.1 | none | 81.4% | 82.6% |
-| GPT-5.1 | low | 93.1% | 94.4% |
-| GPT-5.1 | medium | 94.2% | 94.8% |
-| GPT-5.1 | high | 95.0% | 96.1% |
-| Claude Opus 4.5 | low | 94.0% | 95.3% |
-| Claude Opus 4.5 | medium | 95.6% | 96.5% |
-| Claude Opus 4.5 | high | **96.0%** | **97.4%** |
-| Claude Haiku 4.5 | default | 86.7% | 87.2% |
-
-- Turning reasoning on gives the biggest jump. For GPT-5.1, going from none to low adds 12 points, and higher effort adds less each step.
-- Machine-translated questions score **as well as or slightly better than** official human translations, in every configuration.
-- Difficulty matters most. PISA level 6 questions drop to 65% accuracy, while levels 1 and 2 are near 99%.
-- Token cost varies by language. Greek, Icelandic and Korean answers use 50%+ more output tokens than English for the same question.
-
-![Accuracy by reasoning effort](analysis/figures/accuracy_by_effort.png)
-
-<details>
-<summary>Accuracy and token cost by language (43 languages)</summary>
-
-![Accuracy by language](analysis/figures/accuracy_by_language.png)
-![Output tokens by language](analysis/figures/tokens_by_language.png)
-
-</details>
-
-Full tables: [`analysis/summary.md`](analysis/summary.md). To reproduce them:
+| Project | What it shows | Highlights |
+|---|---|---|
+| [**Retail demand forecasting**](#retail-demand-forecasting) | ML for business planning | LightGBM beats naive baselines: **27.5% vs 36.6% WAPE** on a 12-week backtest |
+| [**dqcheck: data-quality toolkit**](#dqcheck-data-quality-toolkit) | Data engineering hygiene | Profiles any CSV or Parquet file, runs checks, writes a report, and exits non-zero so it can gate a pipeline |
+| [**mmPISA research code**](#mmpisa-research-code) | LLM evaluation at scale | Code behind the [mmPISA-bench](https://github.com/ysapenov/mmPisa-bench) paper: **107,500** model evaluations in 43 languages |
 
 ```bash
-pip install pandas matplotlib tabulate
-python analysis/analyze_results.py
+pip install -r requirements.txt
+cd forecasting && pytest -q tests && python run_forecast.py
+cd ../data_quality && pytest -q tests && python -m dqcheck examples/orders_sample.csv --key order_line_id
 ```
 
-## Pipeline
+---
+
+## Retail demand forecasting
+
+[`forecasting/`](forecasting/) predicts **next week's units for every store × category** (30 series) on the same synthetic retail data as my [dbt](https://github.com/ysapenov/dbt) and [SQL](https://github.com/ysapenov/SQL) repos. A rolling-origin backtest over the last 12 weeks retrains on all prior weeks and forecasts one week ahead, the same way it would run in production.
+
+| Model | WAPE % | Bias % | MAE (units) |
+|:--|--:|--:|--:|
+| **LightGBM** (global model, lag + rolling + calendar features) | **27.5** | −2.7 | **6.23** |
+| 4-week moving average | 30.8 | −6.0 | 6.99 |
+| Naive (last week) | 36.6 | −2.9 | 8.29 |
+
+![Actual vs forecast](forecasting/figures/backtest.png)
+
+<details>
+<summary>Feature importance</summary>
+
+![Feature importance](forecasting/figures/feature_importance.png)
+
+The model leans on recent levels: 4- and 8-week rolling means, plus lags. `is_peak_season` gets no weight because the training data holds no earlier November or December. With a second year of history, that flag would carry the holiday lift.
+</details>
+
+**Design choices**
+- **WAPE** as the headline metric, because it is volume-weighted and stays defined on zero-sales weeks, unlike MAPE. Bias is reported separately, so steady under-forecasting can't hide.
+- **Leakage-safe features:** every lag and rolling window is shifted, and a test checks it.
+- **One global model** across all series, with store and category as categorical features, instead of 30 small models.
+
+| File | Role |
+|---|---|
+| `retail_forecast/generate_data.py` | Deterministic synthetic order lines |
+| `retail_forecast/features.py` | Weekly aggregation, gap filling, lag, rolling and calendar features |
+| `retail_forecast/models.py` | Naive, moving average and LightGBM behind one `fit` / `predict` interface |
+| `retail_forecast/backtest.py` | Rolling-origin backtest, WAPE, bias and MAE |
+| `run_forecast.py` | Runs everything and writes `results.md` and the figures |
+
+## dqcheck: data-quality toolkit
+
+[`data_quality/`](data_quality/) is a small package that grew out of the null and distinct-count helper I kept copying between notebooks.
+
+```bash
+python -m dqcheck orders.csv --key order_line_id --not-null store_id,category \
+    --range quantity:1: --range unit_price:0: --fresh date:3 -o report.md
+```
+
+Run on a sample with planted problems, it catches all three: duplicate lines from a re-sent batch, missing categories, and negative quantities. See the [full report](data_quality/examples/orders_sample_report.md).
+
+| | Check | Detail |
+|---|---|---|
+| ❌ | `unique(order_line_id)` | 6 rows share a key |
+| ✅ | `nulls(store_id) <= 0.0%` | 0.00% null |
+| ❌ | `nulls(category) <= 0.0%` | 2.39% null |
+| ❌ | `range(quantity) in [1.0, None]` | 2 rows out of range |
+| ✅ | `range(unit_price) in [0.0, None]` | 0 rows out of range |
+| ✅ | `freshness(date) <= 3d` | latest 2025-01-11, 2 days old |
+
+- `profile(df)` gives per-column type, null %, distinct %, min and max, IQR outliers and the top value
+- `run_checks(df, config)` runs declarative checks (unique key, not-null, range, freshness), so you can use it from Python as well as the CLI
+- The exit code is `1` when any check fails, which makes it a drop-in gate for CI or an orchestrator task
+- Also in the folder: `dedupe_ui.ipynb`, a Microsoft Fabric notebook that deduplicates person records in a Lakehouse table
+
+## mmPISA research code
+
+[`mmpisa/`](mmpisa/) holds the research pipeline behind [mmPISA-bench](https://github.com/ysapenov/mmPisa-bench) ([arXiv 2606.07069](https://arxiv.org/abs/2606.07069)). The benchmark repo has the dataset, and this folder has the code that built and evaluated it:
 
 ```mermaid
 flowchart LR
-    A[OECD PISA site<br/>43 languages] -->|research/scraping.py<br/>Playwright| B[Raw text per unit and language]
-    B -->|line_align.py<br/>line_align_exact.py| C[Aligned questions<br/>and answer options]
-    C -->|translation_fill.py<br/>translation_template.py| D[Human + machine<br/>translation sets]
-    D -->|PISAqaOpenAI.ipynb<br/>PISAqaClaude.ipynb| E[107,500 graded<br/>model answers]
-    E -->|analysis/analyze_results.py| F[Tables and figures]
+    A[OECD PISA site<br/>43 languages] -->|scraping.py<br/>Playwright| B[Raw text]
+    B -->|line_align*.py| C[Aligned questions]
+    C -->|translation_*.py| D[Human + machine sets]
+    D -->|PISAqa*.ipynb<br/>OpenAI + Anthropic APIs| E[107,500 graded answers]
+    E -->|analysis/analyze_results.py| F[Tables + figures]
 ```
 
-| Path | What it does |
-|---|---|
-| `research/scraping.py`, `scrapingForce.py` | Scrape PISA units in every available language with Playwright |
-| `research/line_align*.py`, `alignment_lines.json` | Align scraped text blocks to the curated English questions |
-| `research/translation_*.py`, `words_change.py` | Build the machine-translated counterpart set and fix terms |
-| `research/PISAqa*.ipynb` | Run evaluations through the OpenAI and Anthropic APIs at each reasoning effort and record answers, correctness and tokens |
-| `research/Claude results/`, `research/GPT results/` | Raw graded results, one CSV per model, effort and translation type |
-| `analysis/analyze_results.py` | Aggregates results and draws the figures above |
-| `pandas/` | Small pandas utilities: distinct and null counts per column, and a dedup notebook |
+| Model | Effort | Accuracy, human translation | Accuracy, machine translation |
+|---|---|---:|---:|
+| Claude Opus 4.5 | high | **96.0%** | **97.4%** |
+| GPT-5.1 | high | 95.0% | 96.1% |
+| GPT-5.1 | none | 81.4% | 82.6% |
 
-## Citation
-
-```bibtex
-@article{sapenov2026mmpisa,
-  title={mmPISA-bench: Do LLMs Reason Equally Well Across 43 Languages?},
-  author={Sapenov, Yerzhan and Savelka, Jaromir},
-  journal={arXiv preprint arXiv:2606.07069},
-  year={2026}
-}
-```
+Full grid: [`mmpisa/analysis/summary.md`](mmpisa/analysis/summary.md) · charts: [`mmpisa/analysis/figures/`](mmpisa/analysis/figures/)

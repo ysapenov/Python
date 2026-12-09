@@ -5,7 +5,7 @@ then writes:
   analysis/summary.md       accuracy and token tables
   analysis/figures/*.png    charts used in the README
 
-Usage (from the repo root): python analysis/analyze_results.py
+Usage (from the repo root): python mmpisa/analysis/analyze_results.py
 """
 from pathlib import Path
 
