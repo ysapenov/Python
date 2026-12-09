@@ -5,7 +5,7 @@ then writes:
   analysis/summary.md       accuracy and token tables
   analysis/figures/*.png    charts used in the README
 
-Usage (from the repo root): python analysis/analyze_results.py
+Usage (from the repo root): python mmpisa/analysis/analyze_results.py
 """
 from pathlib import Path
 
@@ -13,7 +13,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent

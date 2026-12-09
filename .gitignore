@@ -23,4 +23,7 @@ postactivate.sh
 package-lock.yml
 snowflake_query.sql
 dbt_internal_packages/
-**/.venv/
+**/.venv/__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/

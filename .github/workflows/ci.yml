@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas matplotlib tabulate lightgbm scikit-learn pytest ruff
+      - name: Lint
+        run: ruff check forecasting data_quality/dqcheck data_quality/tests mmpisa/analysis
+      - name: Data-quality toolkit tests
+        working-directory: data_quality
+        run: pytest -q tests
+      - name: Forecasting tests
+        working-directory: forecasting
+        run: pytest -q tests
+      - name: Forecast backtest
+        working-directory: forecasting
+        run: python run_forecast.py
+      - name: mmPISA analysis
+        run: python mmpisa/analysis/analyze_results.py
